@@ -1,0 +1,10 @@
+{
+  "Assets/Resources/Models/Carbine.fbx": "6ce26400889f8f7f43307aa873f33e6092123eeb4bec4d834c17c1d54ab135eb",
+  "Assets/Resources/Models/Sidearm.fbx": "7656ec60fbe8e02b713f7bd359708a6d4ad626f4fb4eda78c9beb7dc14fa6ec6",
+  "Assets/Resources/Models/Crate.fbx": "7601078deaaff6b26d48cf0fadfb6ab32d5dd700d6f68a3307878dda5ed453a6",
+  "Assets/Resources/Models/CesiumMan.fbx": "5e181346dde7017c45219c6ddcee90d2ab8d7d76dc3df09ed901d2e271b97625",
+  "Assets/Resources/Textures/Kenney-colormap.png": "4d0867c3c3c8c539106f91fbc0987d0e1b7d2811362d1daed593169c7d3b0fdc",
+  "Assets/Resources/Textures/Image_0.png": "4e76dc682ae019cafe0f76afcefd70db9ea5c0733e4117215408cfd51821892e",
+  "Assets/Resources/Textures/CesiumMan.png": "4e76dc682ae019cafe0f76afcefd70db9ea5c0733e4117215408cfd51821892e",
+  "ThirdPartySources/CesiumMan.glb": "b7001eaeea8254bd44773bcd247e78696d94169388fbb2a1800fc69434e777d9"
+}

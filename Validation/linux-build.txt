@@ -1,0 +1,6 @@
+Unity Editor version:    2022.3.62f1 (4af31df58517)
+Batch mode:              YES
+[Licensing::Module] Error: Access token is unavailable; failed to update
+[Licensing::Client] Error: Code 500 while processing request (status: Unable to update licenses. Errors: No ULF license found.,Token not found in cache)
+[Licensing::Client] Error: Code 500 while updating license in client (status: Unable to update licenses. Errors: No ULF license found.,Token not found in cache)
+No valid Unity Editor license found. Please activate your license.

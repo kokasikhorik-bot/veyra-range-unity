@@ -1,0 +1,215 @@
+name: Unity iPhone IPA and gameplay video
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Release tag for the unsigned IPA and Unity video
+        required: true
+        default: prototype-0.1.0
+        type: string
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: veyra-build-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UNITY_VERSION: 2022.3.62f1
+
+jobs:
+  check-license:
+    name: Check Unity CI credentials
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check secret availability without printing values
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        shell: bash
+        run: |
+          missing=0
+          for key in UNITY_LICENSE UNITY_EMAIL UNITY_PASSWORD; do
+            if [[ -z "${!key}" ]]; then
+              echo "::error::Missing Actions secret: $key. Unity requires activation even when built on GitHub."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+  unity-ios:
+    name: Export iOS project with Unity
+    needs: check-license
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build Xcode project
+        uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: ${{ env.UNITY_VERSION }}
+          targetPlatform: iOS
+          buildMethod: VeyraBuild.IOS
+          versioning: None
+      - name: Upload Xcode project
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: veyra-xcode-project
+          path: Builds/iOS
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload export logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unity-ios-logs
+          path: |
+            Artifacts/*.log
+            Validation/build-ios.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  unsigned-ipa:
+    name: Compile unsigned iPhone app with Xcode
+    needs: unity-ios
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: veyra-xcode-project
+          path: Builds/iOS
+      - name: Restore executable permissions from exported scripts
+        run: find Builds/iOS -type f -name '*.sh' -exec chmod +x {} +
+      - name: Build and package unsigned IPA
+        run: |
+          set -o pipefail
+          bash Tools/unsigned-ipa.sh 2>&1 | tee Builds/xcode-build.log
+      - name: Validate actual iOS binary and Payload layout
+        run: python3 Tools/verify_ipa.py Builds/VeyraRange-unsigned.ipa
+      - name: Upload IPA
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: veyra-unsigned-ipa
+          path: Builds/VeyraRange-unsigned.ipa
+          if-no-files-found: error
+      - name: Upload Xcode log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: xcode-build-log
+          path: Builds/xcode-build.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  unity-video:
+    name: Build and record real Unity gameplay
+    needs: check-license
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build Linux preview player
+        uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: ${{ env.UNITY_VERSION }}
+          targetPlatform: StandaloneLinux64
+          buildMethod: VeyraBuild.Linux
+          versioning: None
+      - name: Install recording tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb ffmpeg
+      - name: Record 26-second animation demonstration
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          VEYRA_RECORD_DIR: ${{ github.workspace }}/Builds/Recording
+        run: |
+          chmod +x Builds/Linux/VeyraRange.x86_64
+          xvfb-run -a -s '-screen 0 1280x720x24' bash Tools/record.sh
+      - name: Verify video
+        run: |
+          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_name,width,height,r_frame_rate -of json Builds/Recording/VeyraRange-Unity.mp4
+          ffmpeg -v error -i Builds/Recording/VeyraRange-Unity.mp4 -f null -
+      - name: Upload video and poster
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: veyra-unity-video
+          path: |
+            Builds/Recording/VeyraRange-Unity.mp4
+            Builds/Recording/VeyraRange-Unity.jpg
+          if-no-files-found: error
+      - name: Upload player diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unity-video-logs
+          path: |
+            Builds/Recording/player.log
+            Artifacts/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  release:
+    name: Publish direct download links
+    needs: [unsigned-ipa, unity-video]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: veyra-unsigned-ipa
+          path: release-files
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: veyra-unity-video
+          path: release-files
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$ ]]; then
+            echo '::error::Invalid release tag'
+            exit 1
+          fi
+          cat > release-files/NOTES.md <<'NOTES'
+          Veyra Range — Unity prototype with ready-made Cesium and Kenney assets.
+
+          The IPA is compiled for iPhone and is unsigned. Valid signing is needed before installation on an ordinary iPhone.
+          The MP4 shows the actual Unity preview player, including walking, aim, recoil, reload, arsenal and settings.
+          NOTES
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --title "Veyra Range $RELEASE_TAG" --notes-file release-files/NOTES.md
+          fi
+          gh release upload "$RELEASE_TAG" release-files/VeyraRange-unsigned.ipa release-files/VeyraRange-Unity.mp4 release-files/VeyraRange-Unity.jpg --clobber
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].browser_download_url' >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,7 @@
+Microsoft (R) Visual C# Compiler version 3.7.0-5.20367.1 (f96dcbb6)
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+
+Compiler exit code: 0
+Checked against the installed Unity 2022.3.62f1 managed assemblies.
+This is not a successful Unity player build or Play Mode check.
