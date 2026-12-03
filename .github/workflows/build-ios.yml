@@ -63,11 +63,13 @@ jobs:
           targetPlatform: iOS
           buildMethod: VeyraBuild.IOS
           versioning: None
+      - name: Preserve exported executable permissions
+        run: tar -C Builds -czf Builds/veyra-xcode-project.tar.gz iOS
       - name: Upload Xcode project
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: veyra-xcode-project
-          path: Builds/iOS
+          path: Builds/veyra-xcode-project.tar.gz
           if-no-files-found: error
           retention-days: 7
       - name: Upload export logs
@@ -93,9 +95,9 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: veyra-xcode-project
-          path: Builds/iOS
-      - name: Restore executable permissions from exported scripts
-        run: find Builds/iOS -type f -name '*.sh' -exec chmod +x {} +
+          path: Builds
+      - name: Unpack Xcode project with executable permissions
+        run: tar -xzf Builds/veyra-xcode-project.tar.gz -C Builds
       - name: Build and package unsigned IPA
         run: |
           set -o pipefail
